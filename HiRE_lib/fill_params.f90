@@ -24,69 +24,16 @@ MODULE FILL_PARAMS
       SUBROUTINE FILL_HIRE_PARAMS()
          USE VAR_DEFS, ONLY: NRES, RESFINAL, RESNAMES, RESTYPES
          USE UTILS_IO, ONLY: GETUNIT
-         USE NAparams, ONLY: WC, WCCanonic, noWC, TIT, noWCq, SCORE_RNA, &
-                           BLIST, BTYPE, BPROT, BP_CURR, &
-                           cwwAA, cwwAG, cwwAC, cwwAU, cwwGC, cwwGU, cwwCC, cwwCU, cwwUU, &
-                           !twwAA, twwAC, twwAU, twwGG, twwGU, twwGC, twwCC, twwCU, twwUU, &
-                           cwh, twh, cws, tws, chh, thh, chs, ths, css, tss, tww
+         USE NAparams, ONLY: TIT, noWCq, SCORE_RNA, &
+                           BLIST, BTYPE, BPROT, BP_CURR
          USE RNA_HB_PARAMS, ONLY: FILL_RNA_HB_PARAMS
          USE DNA_HB_PARAMS, ONLY: FILL_DNA_HB_PARAMS
        
          IMPLICIT NONE
-         INTEGER :: I !, BINFOUNIT
-       
-         !set parameters from SCORE
-         !WC = SCORE_RNA(39)
-         !WCCanonic = SCORE_RNA(40)
-         !noWC = SCORE_RNA(41)
+         INTEGER :: I 
 
-
-
-         TIT = SCORE_RNA(79)
-         noWCq = SCORE_RNA(80)
-
-         !twwAA = 2.00 * SCORE_RNA(61)
-         !twwAC = 2.00 * SCORE_RNA(61)
-         !twwAU = 2.10 * SCORE_RNA(61)
-         !twwGG = 2.00 * SCORE_RNA(61)
-         !twwGC = 1.80 * SCORE_RNA(61)
-         !twwGU = 2.00 * SCORE_RNA(61)
-         !twwCC = 2.40 * SCORE_RNA(61)
-         !twwCU = 2.20 * SCORE_RNA(61)
-         !twwUU = 2.30 * SCORE_RNA(61)
-
-         !twwAA = 2.00 * SCORE_RNA(61)
-         !twwAC = 2.00 * SCORE_RNA(61)
-         !twwAU = 2.00 * SCORE_RNA(61)
-         !twwGG = 2.00 * SCORE_RNA(61)
-         !twwGC = 2.00 * SCORE_RNA(61)
-         !twwGU = 2.00 * SCORE_RNA(61)
-         !twwCC = 2.00 * SCORE_RNA(61)
-         !twwCU = 2.00 * SCORE_RNA(61)
-         !twwUU = 2.00 * SCORE_RNA(61)
-         
-         tww = SCORE_RNA(81)
-         
-         cwwAA = SCORE_RNA(82)
-         cwwAG = SCORE_RNA(83)
-         cwwAC = SCORE_RNA(84)
-         cwwAU = SCORE_RNA(85)
-         cwwGC = SCORE_RNA(86)
-         cwwGU = SCORE_RNA(87)
-         cwwCC = SCORE_RNA(88)
-         cwwCU = SCORE_RNA(89)
-         cwwUU = SCORE_RNA(90)
-                  
-         cwh = SCORE_RNA(91)
-         twh = SCORE_RNA(92)
-         cws = SCORE_RNA(93)
-         tws = SCORE_RNA(94)
-         chh = SCORE_RNA(95)
-         thh = SCORE_RNA(96)
-         chs = SCORE_RNA(97)
-         ths = SCORE_RNA(98)
-         css = SCORE_RNA(99)
-         tss = SCORE_RNA(100)
+         TIT = SCORE_RNA(17)
+         noWCq = SCORE_RNA(18)
 
          !fill base information
          CALL ALLOC_NAPARAMS(NRES)
@@ -118,8 +65,6 @@ MODULE FILL_PARAMS
                RESTYPES(I) = 0
             ENDIF
          ENDDO
-         WRITE(*,*) RESTYPES
-         WRITE(*,*) RESNAMES
          !no protonation for now
          BPROT(1:NRES) = 0
 

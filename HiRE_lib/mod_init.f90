@@ -46,15 +46,17 @@ MODULE MOD_INIT
       !> @see READLINE
       SUBROUTINE READ_TOPOLOGY(TOPUNIT)
          USE UTILS_IO, ONLY: READLINE
-         USE VAR_DEFS, ONLY: NRES, NOPT, NPARTICLES, NTYPEP, IGRAPH, RESNAMES, &
+         USE VAR_DEFS, ONLY: NRES, NOPT, NPARTICLES, IGRAPH, RESNAMES, &
                               RESSTART, RESFINAL, FRAG_PAR_PTR, AMASS, IAC, &
                               CHATM, NCHAINS, ATOMINRES_LOOKUP
          USE VAR_UTILS, ONLY: ALLOC_VARS
          USE MOD_BONDS, ONLY: NBONDS, NUMBND, RK, REQ, IB, JB, ICB, ALLOC_BONDS 
          USE MOD_ANGLES, ONLY: NANGLES, NUMANG, TK, TEQ, &
-                                 IT, JT, KT, ICT, ALLOC_ANGLES 
+                               IT, JT, KT, ICT, ALLOC_ANGLES, &
+                               NQANGLES, NUMQANG, REFQ, AQ, BQ, CQ, EQ, &
+                               ITQ, JTQ, KTQ, ICTQ 
          USE MOD_DIHEDRALS, ONLY: NDIHS, NPTRA, IP, JP, KP, LP, ICP, PK, PN, &
-                                 PHASE, ALLOC_DIHS
+                                 PHASE, ALLOC_DIHS, DOFFSET
          
          INTEGER, INTENT(IN) :: TOPUNIT
          INTEGER :: IEND, J, CURRENT
@@ -80,9 +82,9 @@ MODULE MOD_INIT
             CATNAME = WORDSLINE(2)
             SELECT CASE (CATNAME)
                CASE("DEFINITIONS")
-                  READ(TOPUNIT,'(12I6)') NPARTICLES, NTYPEP, NBONDS, NANGLES, &
-                                          NDIHS, NRES, NUMBND, NUMANG, NPTRA, &
-                                          NCHAINS 
+                  READ(TOPUNIT,'(12I6)') NPARTICLES, NRES, NBONDS, NANGLES, NQANGLES, &
+                                         NDIHS, NUMBND, NUMANG, NUMQANG, NPTRA, &
+                                         NCHAINS 
                   NOPT = 3 * NPARTICLES
                   !allocation of arrays from bond, angles and dihedral modules
                   CALL ALLOC_BONDS()
@@ -92,7 +94,7 @@ MODULE MOD_INIT
                   CALL ALLOC_VARS()
                CASE("PARTICLE_NAMES")
                   READ(TOPUNIT,'(20A4)') (IGRAPH(J), J=1,NPARTICLES)
-               CASE("RESIDUE_LABELS")
+               CASE("RESIDUE_NAMES")
                   READ(TOPUNIT,'(20A4)') (RESNAMES(J), J=1,NRES)
                CASE("RESIDUE_POINTER")
                   READ(TOPUNIT,'(12I6)') (RESSTART(J),RESFINAL(J), J=1,NRES)
@@ -112,18 +114,27 @@ MODULE MOD_INIT
                CASE("ANGLE_FORCE_CONSTANT")
                   READ(TOPUNIT,'(5E16.8)') (TK(J), J=1,NUMANG)
                CASE("ANGLE_EQUIL_VALUE")
-                  READ(TOPUNIT,'(5E16.8)') (TEQ(J), J=1,NUMANG) 
+                  READ(TOPUNIT,'(5E16.8)') (TEQ(J), J=1,NUMANG)
+               CASE("QANGLE_REF_ANGLE")
+                  READ(TOPUNIT,'(5E16.8)') (REFQ(J), J=1,NUMQANG)
+               CASE("QANGLE_PARAMS")
+                  READ(TOPUNIT,'(5E16.8)') (AQ(J), BQ(J), CQ(J), EQ(J), J=1,NUMQANG) 
                CASE("DIHEDRAL_FORCE_CONSTANT")
-                  READ(TOPUNIT,'(5E16.8)') (PK(J), J=1,NPTRA) 
+                  READ(TOPUNIT,'(5E16.8)') (PK(J,1), PK(J,2), PK(J,3), J=1,NPTRA) 
                CASE("DIHEDRAL_PERIODICITY")
-                  READ(TOPUNIT,'(5E16.8)') (PN(J), J=1,NPTRA) 
+                  READ(TOPUNIT,'(5E16.8)') (PN(J,1), PN(J,2), PN(J,3), J=1,NPTRA) 
                CASE("DIHEDRAL_PHASE")
-                  READ(TOPUNIT,'(5E16.8)') (PHASE(J), J=1,NPTRA) 
+                  READ(TOPUNIT,'(5E16.8)') (PHASE(J,1), PHASE(J,2), PHASE(J,3), J=1,NPTRA) 
+               CASE("DIHEDRAL_OFFSET")
+                  READ(TOPUNIT,'(5E16.8)') DOFFSET
                CASE("BONDS")
                   READ(TOPUNIT,'(12I6)') (IB(J), JB(J), ICB(J), J=1,NBONDS)
                CASE("ANGLES")
                   READ(TOPUNIT,'(12I6)') &
                               (IT(J), JT(J), KT(J), ICT(J), J=1,NANGLES)
+               CASE("QANGLES")
+                  READ(TOPUNIT,'(12I6)') &
+                              (ITQ(J), JTQ(J), KTQ(J), ICTQ(J), J=1,NQANGLES)                  
                CASE("DIHEDRALS") 
                   READ(TOPUNIT,'(12I6)') &
                               (IP(J), JP(J), KP(J), LP(J), ICP(J), J=1,NDIHS)
@@ -153,39 +164,46 @@ MODULE MOD_INIT
          IMPLICIT NONE
          
          CHARACTER(LEN=*), INTENT(IN) :: SCALEDATNAME !Name of scale.dat file
-         INTEGER :: SCUNIT, I, IDUMMY
+         INTEGER :: SCUNIT, I, IDUMMY, IOS, NREAD
          REAL(KIND = REAL64) :: SCORE
          CHARACTER(LEN=100) :: DUMMY
-         
+
          SCUNIT=GETUNIT()
          OPEN(UNIT=SCUNIT, FILE=SCALEDATNAME, STATUS='OLD', ACTION='READ')
+         ! entries missing at the end of an older, shorter file stay 0 (= term switched off)
+         SCORE_RNA(1:SCORESIZE) = 0.0D0
+         NREAD = 0
          DO I=1,SCORESIZE
             !READ(SCUNIT, '(I4,F12.3,A)') IDUMMY, SCORE, DUMMY
-            READ(SCUNIT, *) IDUMMY, SCORE !, DUMMY
+            READ(SCUNIT, *, IOSTAT=IOS) IDUMMY, SCORE !, DUMMY
+            IF (IOS.NE.0) EXIT
             SCORE_RNA(I) = SCORE
+            NREAD = I
          ENDDO
-         CLOSE(SCUNIT)   
+         CLOSE(SCUNIT)
+         IF (NREAD.LT.SCORESIZE) THEN
+            WRITE(*,'(A,I3,A,I3,A)') " read_scale_dat> ", NREAD, " of ", SCORESIZE, &
+                                     " entries found, the remaining ones are set to 0"
+         ENDIF
       END SUBROUTINE READ_SCALE_DAT
 
       !> Subroutine calling all initialisation and assignment routines for the various energy modules
       SUBROUTINE INIT_FROM_MODS()
-         USE MOD_ANGLES, ONLY: ASSIGN_THETATYPE
-         USE MOD_DIHEDRALS, ONLY: INIT_DIHPAR, ASSIGN_PHITYPE
+         USE MOD_ANGLES, ONLY: INIT_ANGLES
+         USE MOD_DIHEDRALS, ONLY: INIT_DIHPAR
          USE MOD_EXCLV, ONLY: INIT_EXCLV
          USE MOD_DEBYEHUECKEL, ONLY: INIT_DH
          USE MOD_HBONDS, ONLY: SET_HBVARS
          USE FILL_PARAMS, ONLY: FILL_HIRE_PARAMS
-         ! USE NBDEFS, ONLY: SET_NBPARAMS
-         USE NBDEFS, ONLY: SET_NBPARAMS_NEW
+         USE NBDEFS, ONLY: SET_NBPARAMS
          USE MOD_SUGARBASE, ONLY: INIT_SUGARBASE
          USE MOD_BASESTACKING, ONLY: INIT_STACKING
-         
-         CALL SET_NBPARAMS_NEW()
+
+         CALL SET_NBPARAMS()
          ! need to fill this first to make sure we have the information whether we are looking at RNA or DNA!
          CALL FILL_HIRE_PARAMS()
+         CALL INIT_ANGLES()
          CALL INIT_DIHPAR()
-         CALL ASSIGN_PHITYPE()
-         CALL ASSIGN_THETATYPE()
          CALL INIT_EXCLV()
          CALL INIT_DH()
          CALL SET_HBVARS()

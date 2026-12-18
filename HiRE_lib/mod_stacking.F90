@@ -8,12 +8,20 @@ MODULE MOD_BASESTACKING
    USE NBDEFS
    IMPLICIT NONE
    REAL(KIND = REAL64) :: SCALE_STACKING
+   !> per-class multipliers on the stacking well depth SK (scale file entries 25-27);
+   !> a value of exactly 0 (missing/short file) defaults to 1 (no change)
+   REAL(KIND = REAL64) :: SKSCALE_PYRPUR = 1.0D0
+   REAL(KIND = REAL64) :: SKSCALE_PURPUR = 1.0D0
+   REAL(KIND = REAL64) :: SKSCALE_PYRPYR = 1.0D0
    CONTAINS
 
       SUBROUTINE INIT_STACKING()
          USE NAPARAMS, ONLY: SCORE_RNA
          IMPLICIT NONE
-         SCALE_STACKING = SCORE_RNA(53)
+         SCALE_STACKING = SCORE_RNA(12)
+         SKSCALE_PYRPUR = MERGE(1.0D0, SCORE_RNA(25), SCORE_RNA(25).EQ.0.0D0)
+         SKSCALE_PURPUR = MERGE(1.0D0, SCORE_RNA(26), SCORE_RNA(26).EQ.0.0D0)
+         SKSCALE_PYRPYR = MERGE(1.0D0, SCORE_RNA(27), SCORE_RNA(27).EQ.0.0D0)
       END SUBROUTINE INIT_STACKING
 
       !> New stacking parameters
@@ -36,32 +44,26 @@ MODULE MOD_BASESTACKING
             
          IF ((TI.LT.3.AND.TJ.GT.2).OR.(TJ.LT.3.AND.TI.GT.2)) THEN
             !pyr-pur
-            EQ = SCORE_RNA(54)
-            WID = SCORE_RNA(57)
-            SK = SCORE_RNA(60)
-        !    Th = 20 * 3.15159/180             ! hard coded for testing --> to be added to SCORE_RNA
-        !    GM = 8                            ! hard coded for testing --> to be added to SCORE_RNA
-            Th = SCORE_RNA(63)
-            GM = SCORE_RNA(66)
+            EQ = 5.2080
+            WID = 0.8571
+            SK = 2.2050 * SKSCALE_PYRPUR
+            Th = 0.7116
+            GM = 14.2440
          ELSE IF (TI.LT.3.AND.TJ.LT.3) THEN
             !pur-pur
-            EQ = SCORE_RNA(55)
-            WID = SCORE_RNA(58)
-            SK = SCORE_RNA(61)
-        !    Th = 35 * 3.15159/180          ! hard coded for testing --> to be added to SCORE_RNA
-        !    GM = 8                            ! hard coded for testing --> to be added to SCORE_RNA
-            Th = SCORE_RNA(64)
-            GM = SCORE_RNA(67)
+            EQ = 4.8671
+            WID = 0.9501
+            SK = 2.5967 * SKSCALE_PURPUR
+            Th = 0.7324
+            GM = 20.8857
          ELSE
             !pyr-pyr
-            EQ = SCORE_RNA(56)
-            WID = SCORE_RNA(59)
-            SK = SCORE_RNA(62)   
-        !    Th = 40 * 3.15159/180             ! hard coded for testing --> to be added to SCORE_RNA
-        !    GM = 8                            ! hard coded for testing --> to be added to SCORE_RNA
-            Th = SCORE_RNA(65)
-            GM = SCORE_RNA(68)
-         ENDIF       
+            EQ = 5.2758
+            WID = 0.5496
+            SK = 1.6733 * SKSCALE_PYRPYR
+            Th = 0.5149
+            GM = 14.7501
+         ENDIF
       END SUBROUTINE STACKPARAMS2
     
     !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! NEW STAKING POTENTIAL - Vertical offset !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!   

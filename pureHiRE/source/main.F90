@@ -8,8 +8,8 @@ PROGRAM HIRE_CALC
 !   INTEGER, PARAMETER :: REAL64 = SELECTED_REAL_KIND(15, 307)
    INTEGER, PARAMETER :: XUNIT = 11 
    INTEGER, PARAMETER :: STDOUT = 6 
-   CHARACTER(LEN=50) :: TOPNAME !Name of topology file 
-   CHARACTER(LEN=50) :: SCALEDATNAME !Name of scale.dat file 
+   CHARACTER(LEN=256) :: TOPNAME !Name of topology file 
+   CHARACTER(LEN=256) :: SCALEDATNAME !Name of scale.dat file 
    REAL(KIND = REAL64), ALLOCATABLE :: X(:), GRAD(:)
    REAL(KIND = REAL64) :: E, RMS
    
@@ -47,8 +47,6 @@ PROGRAM HIRE_CALC
    FLUSH(STDOUT)
    ! save a pdb file with chainid
    CALL DUMP_PDB(3*NATOMS, X, "conf_chainid.pdb",.TRUE.)
-   ! and one without chain id
-   CALL DUMP_PDB(3*NATOMS, X, "conf_nochainid.pdb",.FALSE.)   
    ! Finish up
    CALL TERMINATE_HIRE()
 END PROGRAM HIRE_CALC

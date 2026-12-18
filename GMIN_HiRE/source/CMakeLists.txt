@@ -139,28 +139,14 @@ set_module_dir(extralib)
 set_target_properties(extralib PROPERTIES LINKER_LANGUAGE "Fortran") 
 set_target_properties(extralib PROPERTIES COMPILE_DEFINITIONS "${COMPILE_DEFINITIONS};${DUMMY_CPP_FLAGS};__SPARSE")
 
-option(PROF_VER "Enable profiling" OFF)
-if(PROF_VER)
+option(FOR_PROFILING "Enable profiling" OFF)
+if(FOR_PROFILING)
 	add_definitions(-DFOR_PROFILING)
         SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -pg")
         SET(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -pg")
         SET(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -pg")
-endif(PROF_VER)
+endif(FOR_PROFILING)
 
-# Link CHOLMOD, if we're using it
-option(WITH_SPARSE "Compile with SuiteSparse for sparse hessian diagonalisation" OFF)
-if(WITH_SPARSE)
-   add_subdirectory(${GIT_ROOT}/SuiteSparse SuiteSparse)
-   include_directories(${GIT_ROOT}/SuiteSparse/SuiteSparse/CHOLMOD/Include)
-   include_directories(${GIT_ROOT}/SuiteSparse/SuiteSparse/SuiteSparse_config)
-   if(SuiteSparse_GPU)
-      include_directories(${CUDA_TOOLKIT_ROOT_DIR}/include)
-   endif(SuiteSparse_GPU)
-   add_definitions(-D__SPARSE)
-   file(GLOB SPARSE_INTERFACE sparse/*.f90
-                              sparse/*.c ) 
-   list(APPEND GMIN_LIB_SOURCES ${SPARSE_INTERFACE})
-endif(WITH_SPARSE)
 
 # Make a gmin library
 add_library(gminlib ${GMIN_LIB_SOURCES})
@@ -169,9 +155,6 @@ set_module_depends(gminlib extralib)
 set_target_properties(gminlib PROPERTIES LINKER_LANGUAGE "Fortran") 
 target_link_libraries(gminlib ${lapackblas_libraries})
 
-if(WITH_SPARSE)
-   target_link_libraries(gminlib cholmod)
-endif(WITH_SPARSE)
 
 # MPI flag 
 option(WITH_MPI "Enable MPI compilation" OFF)

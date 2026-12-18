@@ -32,9 +32,24 @@ MODULE CALCFORCES
       !> Distance contraints
       REAL(KIND = REAL64) :: EDISTR 
       !> Positional contraints
-      REAL(KIND = REAL64) :: EPOSR          
-      !> Total energy 
-      REAL(KIND = REAL64) :: ETOT          
+      REAL(KIND = REAL64) :: EPOSR
+      !> hydrogen-bond pair saturation
+      REAL(KIND = REAL64) :: ESAT
+      !> hydrogen-bond helix cooperativity
+      REAL(KIND = REAL64) :: ECOOP
+      !> stacking energy of pyrimidine-purine steps (diagnostic subset of ESTAK)
+      REAL(KIND = REAL64) :: ESTAKPP
+      !> stacking energy of purine-purine steps (diagnostic subset of ESTAK)
+      REAL(KIND = REAL64) :: ESTAKRR
+      !> stacking energy of pyrimidine-pyrimidine steps (diagnostic subset of ESTAK)
+      REAL(KIND = REAL64) :: ESTAKYY
+      !> Total energy
+      REAL(KIND = REAL64) :: ETOT
+      !> helix cooperativity per step class, 0, 1, 2 G-C pairs per step (diagnostic subsets of ECOOP;
+      !> written to md_edecomp only with per-class EPSCOOP set, scale entries 28-30)
+      REAL(KIND = REAL64) :: ECOOP0
+      REAL(KIND = REAL64) :: ECOOP1
+      REAL(KIND = REAL64) :: ECOOP2
    END TYPE POT_ENE
 
    !> vector containing the energy contributions
@@ -59,10 +74,11 @@ MODULE CALCFORCES
       !> @param[in] ESCALE - optional scaling parameter, currently not used
       SUBROUTINE CALCFORCE(NOPT,X,F,ETOT,ESCALE)
          USE MOD_BONDS, ONLY: ENERGY_BONDS
-         USE MOD_ANGLES, ONLY: ENERGY_ANGLES
+         USE MOD_ANGLES, ONLY: ENERGY_ALL_ANGLES
          USE MOD_DIHEDRALS, ONLY: ENERGY_DIHS
-         USE MOD_DEBYEHUECKEL, ONLY: ENERGY_DH, DH_ENERGY
-         USE MOD_NONBONDED, ONLY: E_NONBONDED
+         USE MOD_DEBYEHUECKEL, ONLY: DH_ENERGY
+         USE MOD_NONBONDED, ONLY: E_NONBONDED, ESAT_LAST, ECOOP_LAST, ECOOP_CLS_LAST, &
+                                  ESTAK_PYRPUR_LAST, ESTAK_PURPUR_LAST, ESTAK_PYRPYR_LAST
          USE MOD_SUGARBASE, ONLY: E_SUGARBASE
          USE MOD_SAXS, ONLY: RNA_SAXS_FORCE
          USE MOD_RESTRAINTS, ONLY: E_DISTRESTR, E_POSRESTR, NRESTS, NPOSRES
@@ -85,7 +101,7 @@ MODULE CALCFORCES
          F(1:NOPT) = F(1:NOPT) + THIS_F(1:NOPT)*SCALING(1)
          EVEC%EBOND = THIS_E*SCALING(1)
          !2. Bond angle terms
-         CALL ENERGY_ANGLES(NOPT, X, THIS_F, THIS_E)
+         CALL ENERGY_ALL_ANGLES(NOPT, X, THIS_F, THIS_E)
          ETOT = ETOT + THIS_E*SCALING(2)
          F(1:NOPT) = F(1:NOPT) + THIS_F(1:NOPT)*SCALING(2)
          EVEC%EANGLES = THIS_E*SCALING(2) 
@@ -95,7 +111,6 @@ MODULE CALCFORCES
          F(1:NOPT) = F(1:NOPT) + THIS_F(1:NOPT)*SCALING(3)
          EVEC%ETORS = THIS_E*SCALING(3)
          !4. Debye-Hueckel term
-         !CALL ENERGY_DH(NOPT, X, THIS_F, THIS_E)
          CALL DH_ENERGY(NOPT, X, THIS_F, THIS_E)          
          ETOT = ETOT + THIS_E*SCALING(4)
          F(1:NOPT) = F(1:NOPT) + THIS_F(1:NOPT)*SCALING(4)
@@ -106,8 +121,18 @@ MODULE CALCFORCES
          ! not ideal but I guess the average is the best with the current setup, probably should make the scaling identical for all three
          F(1:NOPT) = F(1:NOPT) + THIS_F(1:NOPT)*(SCALING(5)+SCALING(6)+SCALING(7))/3.0
          EVEC%EHBOND = EHHB*SCALING(5)
-         EVEC%ESTAK = ESTAK*SCALING(6) 
+         EVEC%ESTAK = ESTAK*SCALING(6)
          EVEC%EVDW = EVDW*SCALING(7)
+         EVEC%ESTAKPP = ESTAK_PYRPUR_LAST*SCALING(6)
+         EVEC%ESTAKRR = ESTAK_PURPUR_LAST*SCALING(6)
+         EVEC%ESTAKYY = ESTAK_PYRPYR_LAST*SCALING(6)
+         ! many-body hydrogen-bond terms (forces already in THIS_F), scaled like the hydrogen bonds
+         ETOT = ETOT + (ESAT_LAST + ECOOP_LAST)*SCALING(5)
+         EVEC%ESAT = ESAT_LAST*SCALING(5)
+         EVEC%ECOOP = ECOOP_LAST*SCALING(5)
+         EVEC%ECOOP0 = ECOOP_CLS_LAST(0)*SCALING(5)
+         EVEC%ECOOP1 = ECOOP_CLS_LAST(1)*SCALING(5)
+         EVEC%ECOOP2 = ECOOP_CLS_LAST(2)*SCALING(5)
          !6. Sugar-base interaction
          CALL E_SUGARBASE(NOPT, X, THIS_F, THIS_E)
          ETOT = ETOT + THIS_E*SCALING(8)
@@ -186,7 +211,15 @@ MODULE CALCFORCES
          ENEPOT%ESAXS = 0.0D0   
          ENEPOT%EDISTR = 0.0D0
          ENEPOT%EPOSR = 0.0D0
-         ENEPOT%ETOT = 0.0D0 
+         ENEPOT%ESAT = 0.0D0
+         ENEPOT%ECOOP = 0.0D0
+         ENEPOT%ESTAKPP = 0.0D0
+         ENEPOT%ESTAKRR = 0.0D0
+         ENEPOT%ESTAKYY = 0.0D0
+         ENEPOT%ETOT = 0.0D0
+         ENEPOT%ECOOP0 = 0.0D0
+         ENEPOT%ECOOP1 = 0.0D0
+         ENEPOT%ECOOP2 = 0.0D0
       END SUBROUTINE RESET_POT_ENE
 
       !> Printing debug information
@@ -197,6 +230,7 @@ MODULE CALCFORCES
       !> @param[in] EUNIT - output file unit
       !> @param[in] ENEPOT - energy vector to be printed out
       SUBROUTINE PRINT_POT_ENE(EUNIT,ENEPOT)
+         USE MOD_HBONDS, ONLY: COOPCLASS_ON
          TYPE(POT_ENE), INTENT(IN) :: ENEPOT
          INTEGER, INTENT(IN) :: EUNIT
          
@@ -211,23 +245,73 @@ MODULE CALCFORCES
          WRITE(EUNIT, '(A,F15.5)') " Esaxs:  ", ENEPOT%ESAXS
          WRITE(EUNIT, '(A,F15.5)') " Edistr: ", ENEPOT%EDISTR
          WRITE(EUNIT, '(A,F15.5)') " Eposr:  ", ENEPOT%EPOSR
-         WRITE(EUNIT, '(A,F15.5)') " Etot:   ", ENEPOT%ETOT         
+         WRITE(EUNIT, '(A,F15.5)') " Esat:   ", ENEPOT%ESAT
+         WRITE(EUNIT, '(A,F15.5)') " Ecoop:  ", ENEPOT%ECOOP
+         WRITE(EUNIT, '(A,F15.5)') " Estakpp:", ENEPOT%ESTAKPP
+         WRITE(EUNIT, '(A,F15.5)') " Estakrr:", ENEPOT%ESTAKRR
+         WRITE(EUNIT, '(A,F15.5)') " Estakyy:", ENEPOT%ESTAKYY
+         WRITE(EUNIT, '(A,F15.5)') " Etot:   ", ENEPOT%ETOT
+         IF (COOPCLASS_ON) THEN
+            WRITE(EUNIT, '(A,F15.5)') " Ecoop0: ", ENEPOT%ECOOP0
+            WRITE(EUNIT, '(A,F15.5)') " Ecoop1: ", ENEPOT%ECOOP1
+            WRITE(EUNIT, '(A,F15.5)') " Ecoop2: ", ENEPOT%ECOOP2
+         ENDIF
       END SUBROUTINE PRINT_POT_ENE
-    
+
+      !> Write the column header for PRINT_POT_ENE_LINE's one-row-per-call format
+      !> @brief
+      !>
+      !> Call once, right after opening the output unit, before any PRINT_POT_ENE_LINE calls.
+      !>
+      !> @param[in] EUNIT - output file unit
+      SUBROUTINE WRITE_POT_ENE_HEADER(EUNIT)
+         USE MOD_HBONDS, ONLY: COOPCLASS_ON
+         INTEGER, INTENT(IN) :: EUNIT
+
+         ! with per-class EPSCOOP (scale entries 28-30) three columns are appended after Etot;
+         ! otherwise the format is unchanged
+         IF (COOPCLASS_ON) THEN
+            WRITE(EUNIT, '(A10,20(1X,A15))') "#Step", "Ebond", "Eangle", "Etors", "Edh", &
+                        "Ehbond", "Evdw", "Estak", "Esb", "Esaxs", "Edistr", "Eposr", "Esat", "Ecoop", &
+                        "Estakpp", "Estakrr", "Estakyy", "Etot", "Ecoop0", "Ecoop1", "Ecoop2"
+         ELSE
+            WRITE(EUNIT, '(A10,17(1X,A15))') "#Step", "Ebond", "Eangle", "Etors", "Edh", &
+                        "Ehbond", "Evdw", "Estak", "Esb", "Esaxs", "Edistr", "Eposr", "Esat", "Ecoop", &
+                        "Estakpp", "Estakrr", "Estakyy", "Etot"
+         ENDIF
+      END SUBROUTINE WRITE_POT_ENE_HEADER
+
+      !> Print energy decomposition as a single row, for time-series diagnostics
+      !> @brief
+      !>
+      !> Same data as PRINT_POT_ENE, but written as one line per call (prefixed with a step
+      !> number) instead of a 12-line labelled block, so a long run's per-term energies can be
+      !> plotted/greped over time and correlated against the step-indexed total-energy log.
+      !>
+      !> @param[in] EUNIT - output file unit
+      !> @param[in] CURRSTEP - step number to prefix the row with
+      !> @param[in] ENEPOT - energy vector to be printed out
+      SUBROUTINE PRINT_POT_ENE_LINE(EUNIT, CURRSTEP, ENEPOT)
+         USE MOD_HBONDS, ONLY: COOPCLASS_ON
+         TYPE(POT_ENE), INTENT(IN) :: ENEPOT
+         INTEGER, INTENT(IN) :: EUNIT
+         INTEGER, INTENT(IN) :: CURRSTEP
+
+         IF (COOPCLASS_ON) THEN
+            WRITE(EUNIT, '(I10,20(1X,F15.7))') CURRSTEP, ENEPOT%EBOND, ENEPOT%EANGLES, &
+                        ENEPOT%ETORS, ENEPOT%EDH, ENEPOT%EHBOND, ENEPOT%EVDW, ENEPOT%ESTAK, &
+                        ENEPOT%ESB, ENEPOT%ESAXS, ENEPOT%EDISTR, ENEPOT%EPOSR, ENEPOT%ESAT, ENEPOT%ECOOP, &
+                        ENEPOT%ESTAKPP, ENEPOT%ESTAKRR, ENEPOT%ESTAKYY, ENEPOT%ETOT, &
+                        ENEPOT%ECOOP0, ENEPOT%ECOOP1, ENEPOT%ECOOP2
+         ELSE
+            WRITE(EUNIT, '(I10,17(1X,F15.7))') CURRSTEP, ENEPOT%EBOND, ENEPOT%EANGLES, &
+                        ENEPOT%ETORS, ENEPOT%EDH, ENEPOT%EHBOND, ENEPOT%EVDW, ENEPOT%ESTAK, &
+                        ENEPOT%ESB, ENEPOT%ESAXS, ENEPOT%EDISTR, ENEPOT%EPOSR, ENEPOT%ESAT, ENEPOT%ECOOP, &
+                        ENEPOT%ESTAKPP, ENEPOT%ESTAKRR, ENEPOT%ESTAKYY, ENEPOT%ETOT
+         ENDIF
+      END SUBROUTINE PRINT_POT_ENE_LINE
+
 END MODULE CALCFORCES
-
-!TODO: need to add new routine/module to get Hbonds:
-
-!         !lm759> compute and save Hbonds, only 
-!         IF(do_hb.and.HBSAVET)THEN
-!            save_hb=HBSAVET
-!            ihb=ihb+1
-!            write(hbdat,*) "#",ihb
-!            write(7878,*) "#",ihb
-!            call RNA_HYDROP(scale,X,F)
-!            save_hb=.false.
-!            return
-!         ENDIF
 
 
 
